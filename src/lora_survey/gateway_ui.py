@@ -198,6 +198,18 @@ class GatewayApp(tk.Tk):
         self._save_config()
         self.destroy()
 
+    # ── terminal log ─────────────────────────────────────────────────────────
+
+    def _log(self, msg: str, level: str = 'info') -> None:
+        ts = datetime.now().strftime('%H:%M:%S')
+        self._term.configure(state='normal')
+        self._term.insert('end', f'[{ts}] {msg}\n', level)
+        end = int(self._term.index('end-1c').split('.')[0])
+        if end > 500:
+            self._term.delete('1.0', f'{end-500}.0')
+        self._term.see('end')
+        self._term.configure(state='disabled')
+
     # ── layout ───────────────────────────────────────────────────────────────
 
     def _build(self) -> None:
@@ -275,6 +287,23 @@ class GatewayApp(tk.Tk):
         self._tree.pack(side='left', fill='both', expand=True)
         vsb.pack(side='right', fill='y')
 
+        # ── terminal log ──
+        term_frame = ttk.LabelFrame(self, text='Terminal log', padding=4)
+        term_frame.pack(fill='x', padx=8, pady=(0, 4))
+        self._term = tk.Text(term_frame, height=8, bg='#0c0e13', fg='#c8ccd4',
+                             insertbackground='#c8ccd4', font=('Courier', 9),
+                             state='disabled', wrap='none', borderwidth=0)
+        term_vsb = ttk.Scrollbar(term_frame, orient='vertical',
+                                 command=self._term.yview)
+        self._term.configure(yscrollcommand=term_vsb.set)
+        term_vsb.pack(side='right', fill='y')
+        self._term.pack(side='left', fill='both', expand=True)
+        for tag, color in (('info', '#c8ccd4'), ('warn', '#ffb454'),
+                           ('err', '#ff6b6b'),  ('ok',  '#3ddc84'),
+                           ('tx',  '#4ea8ff'),  ('rx',  '#89d185'),
+                           ('mut', MUT)):
+            self._term.tag_configure(tag, foreground=color)
+
         # ── bottom bar ──
         bot = ttk.Frame(self, padding=8)
         bot.pack(fill='x')
@@ -304,6 +333,7 @@ class GatewayApp(tk.Tk):
             self._conn_lbl.configure(text='disconnected', foreground='#ff6b6b')
             self._conn_btn.configure(text='Connect')
             self._start_btn['state'] = 'disabled'
+            self._log('MQTT disconnected', 'warn')
             return
 
         host   = self._host.get().strip()
@@ -318,8 +348,10 @@ class GatewayApp(tk.Tk):
             self._mqtt = client
             self._conn_btn.configure(text='Disconnect')
             self._status.set(f'Connecting to {host}:{port}…')
+            self._log(f'MQTT connecting to {host}:{port}…')
         except Exception as exc:
             messagebox.showerror('MQTT error', str(exc))
+            self._log(f'MQTT error: {exc}', 'err')
 
     def _on_connect(self, client: mqtt.Client, *_) -> None:
         client.subscribe('application/+/device/+/rx', qos=1)
@@ -350,6 +382,7 @@ class GatewayApp(tk.Tk):
                     self._conn_lbl.configure(text='connected', foreground='#3ddc84')
                     self._start_btn['state'] = 'normal'
                     self._status.set('Connected. Press ▶ Start DL to begin.')
+                    self._log('MQTT connected, subscribed to rx topics', 'ok')
                 elif tag == 'uplink':
                     _, dev_eui, env = item
                     self._handle_uplink(dev_eui, env)
@@ -408,6 +441,13 @@ class GatewayApp(tk.Tk):
         if lat is not None and lon is not None:
             self._map.add_point(lat, lon, rssi)
 
+        pos = (f'({lat:.4f},{lon:.4f})' if lat is not None and lon is not None
+               else '(—,—)')
+        self._log(
+            f'UL {dev_eui[-6:]} fCnt={fcnt} fPort={fport} idx={idx} '
+            f'rssi={rssi} snr={snr} sf={sf} {pos}',
+            'rx',
+        )
         self._update_stats()
 
     def _update_stats(self) -> None:
@@ -426,6 +466,7 @@ class GatewayApp(tk.Tk):
         self._dl_running = True
         self._start_btn['state'] = 'disabled'
         self._stop_btn['state']  = 'normal'
+        self._log(f'DL loop started (interval={self._interval.get()}s)', 'ok')
         self._dl_loop()
 
     def _stop_dl(self) -> None:
@@ -433,6 +474,7 @@ class GatewayApp(tk.Tk):
         self._start_btn['state'] = 'normal'
         self._stop_btn['state']  = 'disabled'
         self._status.set('DL stopped.')
+        self._log('DL loop stopped', 'warn')
 
     def _dl_loop(self) -> None:
         if not self._dl_running:
@@ -451,6 +493,7 @@ class GatewayApp(tk.Tk):
         dev_eui = self._deveui.get().strip().lower()
         if not app or not dev_eui:
             self._status.set('Set App and DevEUI first.')
+            self._log('DL skipped: App or DevEUI is empty', 'err')
             return
         payload = sc.encode_downlink(self._dl_index)
         body = {
@@ -464,6 +507,7 @@ class GatewayApp(tk.Tk):
         self._dl_index = (self._dl_index + 1) & 0xFFFF
         self._update_stats()
         self._status.set(f'DL #{self._dl_index-1} sent  ({datetime.now().strftime("%H:%M:%S")})')
+        self._log(f'DL #{self._dl_index-1} → {app}/{dev_eui}', 'tx')
 
     # ── map & CSV ─────────────────────────────────────────────────────────────
 
@@ -485,8 +529,10 @@ class GatewayApp(tk.Tk):
         try:
             self._map.load_map(pgm, yaml_path)
             self._status.set(f'Map loaded: {Path(pgm).name}')
+            self._log(f'Map loaded: {Path(pgm).name}', 'ok')
         except Exception as exc:
             messagebox.showerror('Map error', str(exc))
+            self._log(f'Map error: {exc}', 'err')
 
     def _save_csv(self) -> None:
         if not self._records:
@@ -505,6 +551,7 @@ class GatewayApp(tk.Tk):
             w.writeheader()
             w.writerows(self._records)
         self._status.set(f'Saved {len(self._records)} records → {Path(path).name}')
+        self._log(f'Saved {len(self._records)} records → {Path(path).name}', 'ok')
 
 
 if __name__ == '__main__':
