@@ -1,0 +1,9 @@
+lora_receiver_node:
+  ros__parameters:
+    mqtt_host: localhost
+    mqtt_port: 1883
+    mqtt_username: ""
+    mqtt_password: ""
+    topic_filter: application/+/device/+/event/up
+    frame_id: map
+    topic_prefix: /robot

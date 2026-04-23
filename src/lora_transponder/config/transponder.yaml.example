@@ -1,0 +1,26 @@
+# Copy to transponder.yaml and fill in the real credentials.
+# transponder.yaml is gitignored; this .example file is safe to commit.
+lora_transponder_bridge:
+  ros__parameters:
+    serial_port: /dev/ttyUSB0
+    baud: 115200
+
+    # OTAA credentials — match what you registered in ChirpStack
+    dev_eui: "0000000000000000"
+    join_eui: "0000000000000000"
+    app_key: "00000000000000000000000000000000"
+
+    band: KR920
+    tx_datarate: 3        # KR920 DR3 = SF9BW125
+    tx_interval_s: 60.0
+    fport: 2
+    confirmed: false
+
+    # Source topics
+    pose_topic: /amcl_pose
+    odom_topic: /odom
+    gps_topic: /fix
+    battery_topic: /battery_state
+    use_gps: false        # set true for outdoor GPS robots
+
+    mode: 0               # 0..15, user-defined robot operating mode

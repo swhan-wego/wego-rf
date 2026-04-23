@@ -1,0 +1,18 @@
+# Real OTAA credentials — only the .example template is committed.
+src/lora_transponder/config/transponder.yaml
+
+# Survey/util runtime files
+src/lora_util/lora_dongle.yaml
+src/lora_survey/gateway_config.json
+
+# Python / ament build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+install/
+log/
+
+# ChirpStack runtime volumes (when using bind mounts instead of named volumes)
+deploy/chirpstack/configuration/postgresql/data/
