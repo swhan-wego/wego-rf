@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BLE Survey
+Comment=BLE beacon field survey - scan, select devices, record RSSI with robot position
+Exec=bash -c "export ROS_LOCALHOST_ONLY=1 && source /opt/ros/humble/setup.bash && source ~/wego_ws/install/setup.bash && cd ~/wego-rf/src/ble_survey && python3 ble_survey.py"
+Icon=bluetooth
+Terminal=false
+Categories=Science;Engineering;
+StartupNotify=true

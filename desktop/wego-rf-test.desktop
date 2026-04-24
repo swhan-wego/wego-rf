@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=RF Test Session
+Comment=Launch tmux session with SLAM, teleop and Nav2 (rf_test.sh)
+Exec=bash -c "export ROS_LOCALHOST_ONLY=1 && cd ~/wego-rf && python3 rftest_gui.py"
+Icon=utilities-terminal
+Terminal=false
+Categories=Science;Engineering;
+StartupNotify=true

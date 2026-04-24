@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Dongle Configurator
+Comment=Read and write RAK3172 dongle parameters, join LoRaWAN network
+Exec=bash -c "cd ~/wego-rf/src/lora_util && python3 dongle_gui.py"
+Icon=preferences-system
+Terminal=false
+Categories=Science;Engineering;
+StartupNotify=true

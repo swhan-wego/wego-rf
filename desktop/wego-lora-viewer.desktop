@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=LoRa Survey Viewer
+Comment=View saved LoRaWAN survey CSV results on a Nav2 map
+Exec=bash -c "cd ~/wego-rf/src/lora_survey && python3 survey_viewer.py"
+Icon=image-viewer
+Terminal=false
+Categories=Science;Engineering;
+StartupNotify=true

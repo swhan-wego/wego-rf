@@ -5,6 +5,9 @@ src/lora_transponder/config/transponder.yaml
 src/lora_util/lora_dongle.yaml
 src/lora_survey/gateway_config.json
 
+# Sync tool
+.last_sync_robot
+
 # Python / ament build artifacts
 __pycache__/
 *.py[cod]
@@ -16,3 +19,6 @@ log/
 
 # ChirpStack runtime volumes (when using bind mounts instead of named volumes)
 deploy/chirpstack/configuration/postgresql/data/
+
+*.csv
+*.json

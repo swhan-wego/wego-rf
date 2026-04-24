@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=LoRa Robot Survey
+Comment=LoRaWAN RF survey - robot side (serial uplink TX + ROS 2 position)
+Exec=bash -c "export ROS_LOCALHOST_ONLY=1 && source /opt/ros/humble/setup.bash && source ~/wego_ws/install/setup.bash && cd ~/wego-rf/src/lora_survey && python3 robot_ui.py"
+Icon=emblem-system
+Terminal=false
+Categories=Science;Engineering;
+StartupNotify=true

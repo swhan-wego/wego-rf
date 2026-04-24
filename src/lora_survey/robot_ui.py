@@ -33,6 +33,7 @@ import survey_codec as sc
 try:
     import rclpy
     from rclpy.node import Node
+    from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy, HistoryPolicy
     from geometry_msgs.msg import PoseWithCovarianceStamped
     try:
         from visualization_msgs.msg import Marker, MarkerArray
@@ -40,9 +41,16 @@ try:
     except ImportError:
         _MARKER = False
     _ROS = True
+    _AMCL_QOS = QoSProfile(
+        depth=10,
+        history=HistoryPolicy.KEEP_LAST,
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    )
 except ImportError:
     _ROS = False
     _MARKER = False
+    _AMCL_QOS = None
 
 # ── RX event parser (from downlink_mon.py) ───────────────────────────────────
 
@@ -231,10 +239,10 @@ class _PoseNode(Node if _ROS else object):
                     msg.pose.pose.position.x,
                     msg.pose.pose.position.y,
                     msg.header.frame_id,
-                ), 10)
+                ), _AMCL_QOS)
             if _MARKER:
                 self._marker_pub = self.create_publisher(
-                    MarkerArray, '/survey/rssi_markers', 10)
+                    MarkerArray, '/lora_survey/markers', 10)
             else:
                 self._marker_pub = None
 
@@ -958,7 +966,7 @@ class RobotApp(tk.Tk):
         try:
             rclpy.init()
             self._ros_node = _PoseNode(
-                lambda x, y, frame: self._q.put(('pose', None, x, y, frame))
+                lambda x, y, frame: self._q.put(('pose', x, y, frame))
             )
             rclpy.spin(self._ros_node)
         except Exception:
