@@ -302,10 +302,10 @@ class BLESurveyApp(tk.Tk):
         self._log_frame.pack(fill='both', expand=True, padx=6, pady=(0, 4))
         log_frame = self._log_frame
 
-        log_cols = ('time', 'mac', 'name', 'rssi', 'type', 'x', 'y')
+        log_cols = ('robot_time', 'index', 'mac', 'name', 'rssi', 'type', 'lat', 'lon')
         self._log_tree = ttk.Treeview(log_frame, columns=log_cols,
                                       show='headings', height=7)
-        for col, w in zip(log_cols, (75, 140, 80, 55, 70, 90, 90)):
+        for col, w in zip(log_cols, (75, 50, 140, 80, 55, 70, 90, 90)):
             self._log_tree.heading(col, text=col)
             self._log_tree.column(col, width=w, anchor='center')
         log_vsb = ttk.Scrollbar(log_frame, orient='vertical',
@@ -434,8 +434,9 @@ class BLESurveyApp(tk.Tk):
         if self._running and mac in self._selected:
             x, y = self._pose
             t = datetime.now().strftime('%H:%M:%S')
-            rec = dict(time=t, mac=mac, name=d['name'],
-                       rssi=d['rssi'], type=d['type'], x=x, y=y)
+            idx = len(self._records)
+            rec = dict(robot_time=t, index=idx, mac=mac, name=d['name'],
+                       rssi=d['rssi'], type=d['type'], lat=x, lon=y)
             self._records.append(rec)
 
             self._sel_counts[mac] = self._sel_counts.get(mac, 0) + 1
@@ -444,7 +445,7 @@ class BLESurveyApp(tk.Tk):
             rssi = d['rssi']
             tag = 'good' if rssi >= -70 else ('warn' if rssi >= -90 else 'bad')
             self._log_tree.insert('', 0, tags=(tag,),
-                                  values=(t, mac, d['name'], rssi,
+                                  values=(t, idx, mac, d['name'], rssi,
                                           d['type'], f'{x:.3f}', f'{y:.3f}'))
             if len(self._log_tree.get_children()) > 500:
                 self._log_tree.delete(self._log_tree.get_children()[-1])
@@ -628,7 +629,7 @@ class BLESurveyApp(tk.Tk):
         )
         if not path:
             return
-        fields = ['time', 'mac', 'name', 'rssi', 'type', 'x', 'y']
+        fields = ['robot_time', 'index', 'mac', 'name', 'rssi', 'type', 'lat', 'lon']
         with open(path, 'w', newline='', encoding='utf-8') as f:
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()

@@ -13,6 +13,7 @@ Usage::
 from __future__ import annotations
 
 import csv
+import json
 import queue
 import re
 import serial
@@ -28,6 +29,8 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
 import survey_codec as sc
+
+_CFG_FILE = Path(__file__).parent / 'robot_ui_config.json'
 
 # ── ROS 2 optional import ────────────────────────────────────────────────────
 try:
@@ -314,9 +317,38 @@ class RobotApp(tk.Tk):
         self._ros_node: Optional[_PoseNode] = None
         self._build()
         self._refresh_ports()
+        self._load_config()
         self.after(200, self._drain_queue)
+        self.protocol('WM_DELETE_WINDOW', self._on_close)
         if _ROS:
             threading.Thread(target=self._ros_thread, daemon=True).start()
+
+    # ── config persistence ────────────────────────────────────────────────────
+
+    def _load_config(self) -> None:
+        try:
+            cfg = json.loads(_CFG_FILE.read_text(encoding='utf-8'))
+        except Exception:
+            return
+        port = cfg.get('port', '')
+        if port:
+            vals = list(self._port_cb['values'])
+            match = next((v for v in vals if v.startswith(port)), None)
+            if match:
+                self._port_var.set(match)
+
+    def _save_config(self) -> None:
+        try:
+            port = self._selected_port()
+            _CFG_FILE.write_text(
+                json.dumps({'port': port}, indent=2),
+                encoding='utf-8')
+        except Exception:
+            pass
+
+    def _on_close(self) -> None:
+        self._save_config()
+        self.destroy()
 
     # ── layout ───────────────────────────────────────────────────────────────
 
@@ -492,6 +524,10 @@ class RobotApp(tk.Tk):
         ttk.Label(bot, text='Interval (s):').pack(side='left', padx=(16,2))
         self._interval = tk.StringVar(value='60')
         ttk.Entry(bot, textvariable=self._interval, width=5).pack(side='left')
+        for s in (10, 30, 60):
+            ttk.Button(bot, text=f'{s}s', width=4,
+                       command=lambda v=s: self._interval.set(str(v))
+                       ).pack(side='left', padx=(2, 0))
         self._status = tk.StringVar(value='Connect serial port first.')
         ttk.Label(bot, textvariable=self._status, foreground=MUT).pack(side='right', padx=8)
 
@@ -579,6 +615,7 @@ class RobotApp(tk.Tk):
             self._join_btn['state'] = 'normal'
             self._status.set(f'Connected to {port}. Checking join status…')
             self._log(f'Serial opened: {port} @ 115200', 'ok')
+            self._save_config()
             self._apply_dr_btn['state'] = 'normal'
             self._apply_txp_btn['state'] = 'normal'
             threading.Thread(target=self._serial_reader, daemon=True).start()
@@ -730,103 +767,115 @@ class RobotApp(tk.Tk):
         try:
             while True:
                 item = self._q.get_nowait()
-                tag = item[0]
-                if tag == 'rx':
-                    self._handle_rx(item[1])
-                elif tag == 'tx_done':
-                    _, x, y, idx, ok, done = item
-                    t = datetime.now().strftime('%H:%M:%S')
-                    self._ul_tree.insert('', 0, values=(t, idx, f'{x:.4f}', f'{y:.4f}'))
-                    if len(self._ul_tree.get_children()) > 200:
-                        self._ul_tree.delete(self._ul_tree.get_children()[-1])
-                    self._stats.tx += 1
-                    self._update_stats()
-                    if ok and done:
-                        status_txt, level = 'OK', 'tx'
-                    elif ok and not done:
-                        status_txt, level = 'OK (no TX_DONE within 3s)', 'warn'
-                    else:
-                        status_txt, level = 'FAILED', 'err'
-                    self._status.set(f'UL #{idx} {status_txt}  {t}')
-                    self._log(
-                        f'TX #{idx} x={x:.4f} y={y:.4f} {status_txt}',
-                        level,
-                    )
-                elif tag == 'join_status':
-                    joined = item[1]
-                    if joined:
-                        self._join_lbl.configure(text='joined', foreground='#3ddc84')
-                        self._start_btn['state'] = 'normal'
-                        self._join_btn['state'] = 'disabled'
-                        self._log('JOINED', 'ok')
-                    else:
-                        self._join_lbl.configure(text='not joined', foreground='#ff6b6b')
-                        self._start_btn['state'] = 'disabled'
-                        self._join_btn['state'] = 'normal'
-                        self._log('not joined', 'warn')
-                elif tag == 'pose':
-                    _, _, x, y, frame = item
-                    self._pose = (x, y)
-                    self._map_name = frame
-                    self._map_lbl.configure(text=f'map: {frame}')
-                elif tag == 'raw':
-                    _, direction, line = item
-                    self._raw_log(line, direction)
-                elif tag == 'log':
-                    _, msg, level = item
-                    self._log(msg, level)
-                elif tag == 'dr_current':
-                    cur = item[1]
-                    if cur.isdigit():
-                        sf = 12 - int(cur)
-                        self._dr_cur_var.set(f'DR{cur} (SF{sf})')
-                        self._dr_var.set(_DR_LABEL_BY_N.get(int(cur),
-                                                           self._dr_var.get()))
-                        self._log(f'Current data rate: DR{cur} (SF{sf})',
-                                  'info')
-                    else:
-                        self._dr_cur_var.set('?')
-                elif tag == 'dr_applied':
-                    _, ok, cur = item
-                    if self._ser and self._ser.is_open:
-                        self._apply_dr_btn['state'] = 'normal'
-                    if cur.isdigit():
-                        sf = 12 - int(cur)
-                        self._dr_cur_var.set(f'DR{cur} (SF{sf})')
-                    self._log(
-                        f'DR apply: {"OK" if ok else "FAILED"}  '
-                        f'current=DR{cur}'
-                        + (f' (SF{12 - int(cur)})' if cur.isdigit() else ''),
-                        'ok' if ok else 'err',
-                    )
-                elif tag == 'txp_current':
-                    cur = item[1]
-                    if cur.isdigit():
-                        dbm = 14 - 2 * int(cur)
-                        self._txp_cur_var.set(f'TXP{cur} ({dbm} dBm)')
-                        self._txp_var.set(_TXP_LABEL_BY_N.get(
-                            int(cur), self._txp_var.get()))
-                        self._log(f'Current TX power: TXP{cur} ({dbm} dBm)',
-                                  'info')
-                    else:
-                        self._txp_cur_var.set('?')
-                elif tag == 'txp_applied':
-                    _, ok, cur = item
-                    if self._ser and self._ser.is_open:
-                        self._apply_txp_btn['state'] = 'normal'
-                    if cur.isdigit():
-                        dbm = 14 - 2 * int(cur)
-                        self._txp_cur_var.set(f'TXP{cur} ({dbm} dBm)')
-                    self._log(
-                        f'TXP apply: {"OK" if ok else "FAILED"}  '
-                        f'current=TXP{cur}'
-                        + (f' ({14 - 2 * int(cur)} dBm)'
-                           if cur.isdigit() else ''),
-                        'ok' if ok else 'err',
-                    )
+                try:
+                    self._handle_q_item(item)
+                except Exception as exc:
+                    # Never let one bad item kill the drain loop
+                    import traceback
+                    traceback.print_exc()
+                    try:
+                        self._log(f'drain error on {item[0] if item else "?"}: {exc}', 'err')
+                    except Exception:
+                        pass
         except queue.Empty:
             pass
         self.after(200, self._drain_queue)
+
+    def _handle_q_item(self, item) -> None:
+        tag = item[0]
+        if tag == 'rx':
+            self._handle_rx(item[1])
+        elif tag == 'tx_done':
+            _, x, y, idx, ok, done = item
+            t = datetime.now().strftime('%H:%M:%S')
+            self._ul_tree.insert('', 0, values=(t, idx, f'{x:.4f}', f'{y:.4f}'))
+            if len(self._ul_tree.get_children()) > 200:
+                self._ul_tree.delete(self._ul_tree.get_children()[-1])
+            self._stats.tx += 1
+            self._update_stats()
+            if ok and done:
+                status_txt, level = 'OK', 'tx'
+            elif ok and not done:
+                status_txt, level = 'OK (no TX_DONE within 3s)', 'warn'
+            else:
+                status_txt, level = 'FAILED', 'err'
+            self._status.set(f'UL #{idx} {status_txt}  {t}')
+            self._log(
+                f'TX #{idx} x={x:.4f} y={y:.4f} {status_txt}',
+                level,
+            )
+        elif tag == 'join_status':
+            joined = item[1]
+            if joined:
+                self._join_lbl.configure(text='joined', foreground='#3ddc84')
+                self._start_btn['state'] = 'normal'
+                self._join_btn['state'] = 'disabled'
+                self._log('JOINED', 'ok')
+            else:
+                self._join_lbl.configure(text='not joined', foreground='#ff6b6b')
+                self._start_btn['state'] = 'disabled'
+                self._join_btn['state'] = 'normal'
+                self._log('not joined', 'warn')
+        elif tag == 'pose':
+            _, x, y, frame = item
+            self._pose = (x, y)
+            self._map_name = frame
+            self._map_lbl.configure(text=f'map: {frame}')
+        elif tag == 'raw':
+            _, direction, line = item
+            self._raw_log(line, direction)
+        elif tag == 'log':
+            _, msg, level = item
+            self._log(msg, level)
+        elif tag == 'dr_current':
+            cur = item[1]
+            if cur.isdigit():
+                sf = 12 - int(cur)
+                self._dr_cur_var.set(f'DR{cur} (SF{sf})')
+                self._dr_var.set(_DR_LABEL_BY_N.get(int(cur),
+                                                   self._dr_var.get()))
+                self._log(f'Current data rate: DR{cur} (SF{sf})',
+                          'info')
+            else:
+                self._dr_cur_var.set('?')
+        elif tag == 'dr_applied':
+            _, ok, cur = item
+            if self._ser and self._ser.is_open:
+                self._apply_dr_btn['state'] = 'normal'
+            if cur.isdigit():
+                sf = 12 - int(cur)
+                self._dr_cur_var.set(f'DR{cur} (SF{sf})')
+            self._log(
+                f'DR apply: {"OK" if ok else "FAILED"}  '
+                f'current=DR{cur}'
+                + (f' (SF{12 - int(cur)})' if cur.isdigit() else ''),
+                'ok' if ok else 'err',
+            )
+        elif tag == 'txp_current':
+            cur = item[1]
+            if cur.isdigit():
+                dbm = 14 - 2 * int(cur)
+                self._txp_cur_var.set(f'TXP{cur} ({dbm} dBm)')
+                self._txp_var.set(_TXP_LABEL_BY_N.get(
+                    int(cur), self._txp_var.get()))
+                self._log(f'Current TX power: TXP{cur} ({dbm} dBm)',
+                          'info')
+            else:
+                self._txp_cur_var.set('?')
+        elif tag == 'txp_applied':
+            _, ok, cur = item
+            if self._ser and self._ser.is_open:
+                self._apply_txp_btn['state'] = 'normal'
+            if cur.isdigit():
+                dbm = 14 - 2 * int(cur)
+                self._txp_cur_var.set(f'TXP{cur} ({dbm} dBm)')
+            self._log(
+                f'TXP apply: {"OK" if ok else "FAILED"}  '
+                f'current=TXP{cur}'
+                + (f' ({14 - 2 * int(cur)} dBm)'
+                   if cur.isdigit() else ''),
+                'ok' if ok else 'err',
+            )
 
     def _handle_rx(self, rx: DownlinkRx) -> None:
         dl_idx = '?'
@@ -846,8 +895,8 @@ class RobotApp(tk.Tk):
         x, y = self._pose
         record = dict(robot_time=t, index=self._index,
                       lat=x, lon=y,
-                      dl_rssi=rx.rssi, dl_snr=rx.snr,
-                      dl_window=rx.rx_window, dl_index=dl_idx)
+                      rssi=rx.rssi, snr=rx.snr,
+                      window=rx.rx_window, rx_index=dl_idx)
         self._records.append(record)
 
         if self._ros_node and _MARKER:
@@ -985,7 +1034,7 @@ class RobotApp(tk.Tk):
         )
         if not path:
             return
-        fields = ['robot_time','index','lat','lon','dl_rssi','dl_snr','dl_window','dl_index']
+        fields = ['robot_time','index','lat','lon','rssi','snr','window','rx_index']
         with open(path, 'w', newline='', encoding='utf-8') as f:
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()

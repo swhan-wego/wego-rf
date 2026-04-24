@@ -731,7 +731,7 @@ Visualization Manager:
       Name: Current View
       Near Clip Distance: 0.009999999776482582
       Scale: 135.4302215576172
-      Target Frame: <Fixed Frame>
+      Target Frame: base_footprint
       Value: TopDownOrtho (rviz_default_plugins)
       X: 2.559274673461914
       Y: 0.1161327138543129

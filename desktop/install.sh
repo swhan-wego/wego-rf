@@ -19,6 +19,7 @@ LAUNCHERS=(
     wego-dongle-config.desktop
     wego-ble-survey.desktop
     wego-rf-test.desktop
+    wego-http-server.desktop
 )
 
 echo "Installing desktop launchers from: $REPO_DIR"

@@ -13,7 +13,8 @@ param(
     [switch]$DryRun
 )
 
-$ROBOT_IP   = "192.168.0.85"
+# $ROBOT_IP   = "192.168.0.85"
+$ROBOT_IP   = "10.42.0.1"
 $ROBOT_USER = "wego"
 $ROBOT_DIR  = "wego-rf"
 $LOCAL_DIR  = $PSScriptRoot
@@ -78,6 +79,7 @@ $excludeFiles = @(
     'src\lora_transponder\config\transponder.yaml',
     'src\lora_util\lora_dongle.yaml',
     'src\lora_survey\gateway_config.json',
+    'src\lora_survey\robot_ui_config.json',
     'src\ble_survey\ble_survey_config.json',
     '.last_sync_robot'
 )
@@ -155,6 +157,7 @@ try {
         --exclude="src/lora_transponder/config/transponder.yaml" `
         --exclude="src/lora_util/lora_dongle.yaml" `
         --exclude="src/lora_survey/gateway_config.json" `
+        --exclude="src/lora_survey/robot_ui_config.json" `
         --exclude="src/ble_survey/ble_survey_config.json" `
         --exclude="src/beacon_scanner/build" `
         .

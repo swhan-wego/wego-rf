@@ -267,6 +267,7 @@ class ViewerApp(tk.Tk):
 
         self._rows:    list[dict] = []
         self._visible: list[int] = []   # row indices currently shown
+        self._id_col:  str = 'dev_eui'  # 'dev_eui' for LoRa / 'mac' for BLE
 
         self._build()
         if csv_path:
@@ -422,10 +423,18 @@ class ViewerApp(tk.Tk):
 
         self._csv_lbl.configure(text=Path(path).name)
 
-        # Build DevEUI filter list
-        euis = sorted({r.get('dev_eui', '') for r in self._rows})
-        self._filter_cb['values'] = ['all'] + euis
+        # Auto-detect ID column: LoRa CSV has 'dev_eui', BLE has 'mac'
+        if self._rows and 'mac' in self._rows[0]:
+            self._id_col = 'mac'
+        else:
+            self._id_col = 'dev_eui'
+
+        ids = sorted({r.get(self._id_col, '') for r in self._rows if r.get(self._id_col)})
+        self._filter_cb['values'] = ['all'] + ids
         self._filter_var.set('all')
+
+        # Update table heading for the last column to reflect the actual ID
+        self._tree.heading('dev_eui', text=self._id_col)
 
         self._apply_filter()
         self._status.set(f'Loaded {len(self._rows)} records from {Path(path).name}')
@@ -459,7 +468,7 @@ class ViewerApp(tk.Tk):
             self._visible = list(range(len(self._rows)))
         else:
             self._visible = [i for i, r in enumerate(self._rows)
-                             if r.get('dev_eui', '') == sel]
+                             if r.get(self._id_col, '') == sel]
         self._rebuild_table()
         self._replot()
         self._update_stats()
@@ -497,7 +506,7 @@ class ViewerApp(tk.Tk):
                                   r.get('rssi', ''),
                                   r.get('snr', ''),
                                   r.get('sf', ''),
-                                  r.get('dev_eui', ''),
+                                  r.get(self._id_col, ''),
                               ))
 
     def _replot(self) -> None:

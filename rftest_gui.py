@@ -44,6 +44,8 @@ RF_CMDS = [
 ]
 DEFAULT_MAP_DIR = "/home/wego/wego_ws/src/wego_2d_nav/maps"
 INSTALL_MAP_DIR = "/home/wego/wego_ws/install/wego_2d_nav/share/wego_2d_nav/maps"
+LORA_UI_SCRIPT = "/home/wego/wego-rf/src/lora_survey/robot_ui.py"
+BLE_UI_SCRIPT = "/home/wego/wego-rf/src/ble_survey/ble_survey.py"
 
 
 def session_running(name: str) -> bool:
@@ -62,6 +64,8 @@ class MappingGui(QMainWindow):
         self.resize(620, 520)
 
         self.save_proc: QProcess | None = None
+        self.lora_proc: subprocess.Popen | None = None
+        self.ble_proc: subprocess.Popen | None = None
 
         root = QWidget()
         self.setCentralWidget(root)
@@ -101,6 +105,24 @@ class MappingGui(QMainWindow):
         rf_row.addWidget(self.rf_stop_btn)
         layout.addLayout(rf_row)
 
+        lora_row = QHBoxLayout()
+        self.lora_start_btn = QPushButton("▶  LoRa 서베이 시작")
+        self.lora_stop_btn = QPushButton("■  LoRa 서베이 종료")
+        self.lora_start_btn.setMinimumHeight(44)
+        self.lora_stop_btn.setMinimumHeight(44)
+        lora_row.addWidget(self.lora_start_btn)
+        lora_row.addWidget(self.lora_stop_btn)
+        layout.addLayout(lora_row)
+
+        ble_row = QHBoxLayout()
+        self.ble_start_btn = QPushButton("▶  BLE 서베이 시작")
+        self.ble_stop_btn = QPushButton("■  BLE 서베이 종료")
+        self.ble_start_btn.setMinimumHeight(44)
+        self.ble_stop_btn.setMinimumHeight(44)
+        ble_row.addWidget(self.ble_start_btn)
+        ble_row.addWidget(self.ble_stop_btn)
+        layout.addLayout(ble_row)
+
         self.change_map_btn = QPushButton("🗺  지도 변경하기...")
         self.change_map_btn.setMinimumHeight(44)
         layout.addWidget(self.change_map_btn)
@@ -128,6 +150,10 @@ class MappingGui(QMainWindow):
         self.rf_stop_btn.clicked.connect(
             lambda: self._stop_session(RF_SESSION, "RF 테스트")
         )
+        self.lora_start_btn.clicked.connect(self.on_lora_start)
+        self.lora_stop_btn.clicked.connect(self.on_lora_stop)
+        self.ble_start_btn.clicked.connect(self.on_ble_start)
+        self.ble_stop_btn.clicked.connect(self.on_ble_stop)
         self.change_map_btn.clicked.connect(self.on_change_map)
         self.rssi_replay_btn.clicked.connect(self.on_rssi_replay)
 
@@ -143,12 +169,73 @@ class MappingGui(QMainWindow):
     def update_status(self) -> None:
         mapping_on = session_running(MAPPING_SESSION)
         rf_on = session_running(RF_SESSION)
+        # Reap finished GUI procs
+        if self.lora_proc and self.lora_proc.poll() is not None:
+            self.lora_proc = None
+        if self.ble_proc and self.ble_proc.poll() is not None:
+            self.ble_proc = None
+        lora_on = self.lora_proc is not None
+        ble_on = self.ble_proc is not None
         self.status_label.setText(
             f"Mapping: {'running' if mapping_on else 'idle'}    "
-            f"RF Test: {'running' if rf_on else 'idle'}"
+            f"RF Test: {'running' if rf_on else 'idle'}    "
+            f"LoRa: {'on' if lora_on else 'off'}    "
+            f"BLE: {'on' if ble_on else 'off'}"
         )
         self.stop_btn.setEnabled(mapping_on)
         self.rf_stop_btn.setEnabled(rf_on)
+        self.lora_start_btn.setEnabled(not lora_on)
+        self.lora_stop_btn.setEnabled(lora_on)
+        self.ble_start_btn.setEnabled(not ble_on)
+        self.ble_stop_btn.setEnabled(ble_on)
+
+    def _launch_gui(self, script: str, label: str) -> subprocess.Popen | None:
+        if not os.path.exists(script):
+            self.log(f"{label} script not found: {script}")
+            return None
+        cmd = f"{ROS_SOURCE} && cd {shlex.quote(os.path.dirname(script))} && python3 {shlex.quote(script)}"
+        try:
+            proc = subprocess.Popen(["bash", "-lc", cmd])
+            self.log(f"Started {label} (pid {proc.pid}).")
+            return proc
+        except Exception as exc:
+            self.log(f"Failed to start {label}: {exc}")
+            return None
+
+    def _stop_gui(self, proc: subprocess.Popen | None, label: str) -> None:
+        if proc is None or proc.poll() is not None:
+            self.log(f"{label} not running.")
+            return
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        self.log(f"Stopped {label}.")
+
+    def on_lora_start(self) -> None:
+        if self.lora_proc and self.lora_proc.poll() is None:
+            self.log("LoRa survey already running.")
+            return
+        self.lora_proc = self._launch_gui(LORA_UI_SCRIPT, "LoRa 서베이")
+        self.update_status()
+
+    def on_lora_stop(self) -> None:
+        self._stop_gui(self.lora_proc, "LoRa 서베이")
+        self.lora_proc = None
+        self.update_status()
+
+    def on_ble_start(self) -> None:
+        if self.ble_proc and self.ble_proc.poll() is None:
+            self.log("BLE survey already running.")
+            return
+        self.ble_proc = self._launch_gui(BLE_UI_SCRIPT, "BLE 서베이")
+        self.update_status()
+
+    def on_ble_stop(self) -> None:
+        self._stop_gui(self.ble_proc, "BLE 서베이")
+        self.ble_proc = None
+        self.update_status()
 
     def _start_session(self, name: str, cmds: list, label: str) -> None:
         if session_running(name):
