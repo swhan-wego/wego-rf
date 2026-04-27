@@ -57,4 +57,4 @@ echo ""
 
 # Install Python dependencies
 echo "Installing Python dependencies..."
-pip3 install --user pyserial pillow paho-mqtt 2>/dev/null && echo "  [OK] pip packages" || echo "  [WARN] pip install failed - run manually"
+pip3 install --user pyserial pillow paho-mqtt PyQt5 2>/dev/null && echo "  [OK] pip packages" || echo "  [WARN] pip install failed - run manually"

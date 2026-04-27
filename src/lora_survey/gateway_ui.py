@@ -307,17 +307,13 @@ class GatewayApp(tk.Tk):
         # ── bottom bar ──
         bot = ttk.Frame(self, padding=8)
         bot.pack(fill='x')
-        self._start_btn = ttk.Button(bot, text='▶ Start DL',
+        self._start_btn = ttk.Button(bot, text='▶ DL-on-UL',
                                      command=self._start_dl, state='disabled')
         self._start_btn.pack(side='left', padx=4)
         self._stop_btn = ttk.Button(bot, text='■ Stop',
                                     command=self._stop_dl, state='disabled')
         self._stop_btn.pack(side='left', padx=4)
         ttk.Button(bot, text='💾 Save CSV', command=self._save_csv).pack(side='left', padx=4)
-
-        ttk.Label(bot, text='Interval (s):').pack(side='left', padx=(16,2))
-        self._interval = tk.StringVar(value='5')
-        ttk.Entry(bot, textvariable=self._interval, width=5).pack(side='left')
 
         self._status = tk.StringVar(value='Connect to MQTT broker first.')
         ttk.Label(bot, textvariable=self._status,
@@ -450,6 +446,9 @@ class GatewayApp(tk.Tk):
         )
         self._update_stats()
 
+        if self._dl_running:
+            self._send_downlink()
+
     def _update_stats(self) -> None:
         s = self._stats
         self._stat_vars['DL sent'].set(str(s.dl_sent))
@@ -458,7 +457,7 @@ class GatewayApp(tk.Tk):
         self._stat_vars['RSSI min/avg/max'].set(s.rssi_str() + ' dBm')
         self._stat_vars['SNR min/avg/max'].set(s.snr_str() + ' dB')
 
-    # ── downlink timer ────────────────────────────────────────────────────────
+    # ── downlink trigger ──────────────────────────────────────────────────────
 
     def _start_dl(self) -> None:
         if not self._mqtt or not self._mqtt.is_connected():
@@ -466,25 +465,15 @@ class GatewayApp(tk.Tk):
         self._dl_running = True
         self._start_btn['state'] = 'disabled'
         self._stop_btn['state']  = 'normal'
-        self._log(f'DL loop started (interval={self._interval.get()}s)', 'ok')
-        self._dl_loop()
+        self._log('DL-on-UL enabled: 1 downlink per uplink (no NS queueing)',
+                  'ok')
 
     def _stop_dl(self) -> None:
         self._dl_running = False
         self._start_btn['state'] = 'normal'
         self._stop_btn['state']  = 'disabled'
-        self._status.set('DL stopped.')
-        self._log('DL loop stopped', 'warn')
-
-    def _dl_loop(self) -> None:
-        if not self._dl_running:
-            return
-        self._send_downlink()
-        try:
-            interval_ms = max(1, int(float(self._interval.get()) * 1000))
-        except ValueError:
-            interval_ms = 5000
-        self.after(interval_ms, self._dl_loop)
+        self._status.set('DL trigger disabled.')
+        self._log('DL-on-UL disabled', 'warn')
 
     def _send_downlink(self) -> None:
         if not self._mqtt:

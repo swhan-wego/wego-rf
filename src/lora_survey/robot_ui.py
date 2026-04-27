@@ -252,12 +252,14 @@ class _PoseNode(Node if _ROS else object):
     def publish_marker(self, x: float, y: float, rssi: int | None, idx: int) -> None:
         if not _MARKER or not self._marker_pub:
             return
-        if rssi is None or rssi < -90:
-            r, g, b = 1.0, 0.0, 0.0
-        elif rssi < -70:
-            r, g, b = 1.0, 1.0, 0.0
+        # Stronger RSSI → saturated green; weaker → faded toward white.
+        if rssi is None:
+            r, g, b = 0.85, 1.0, 0.85
         else:
-            r, g, b = 0.0, 1.0, 0.0
+            t = (rssi + 110) / 60.0   # -110 dBm → 0, -50 dBm → 1
+            t = max(0.0, min(1.0, t))
+            fade = (1.0 - t) * 0.85
+            r, g, b = fade, 1.0, fade
 
         sphere = Marker()
         sphere.header.frame_id = 'map'

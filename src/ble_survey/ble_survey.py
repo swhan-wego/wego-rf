@@ -51,12 +51,16 @@ except ImportError:
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _rssi_color(rssi: int | None) -> tuple[float, float, float]:
-    """Return (r, g, b) 0-1 for RViz marker color."""
-    if rssi is None or rssi < -90:
-        return (1.0, 0.2, 0.2)   # red
-    if rssi < -70:
-        return (1.0, 0.7, 0.0)   # yellow
-    return (0.2, 0.9, 0.3)       # green
+    """Return (r, g, b) 0-1 for RViz marker color.
+
+    Stronger RSSI → saturated blue; weaker RSSI → faded toward white.
+    """
+    if rssi is None:
+        return (0.85, 0.85, 1.0)
+    t = (rssi + 90) / 60.0   # -90 dBm → 0, -30 dBm → 1
+    t = max(0.0, min(1.0, t))
+    fade = (1.0 - t) * 0.85
+    return (fade, fade, 1.0)
 
 def _rssi_tk_color(rssi: int | None) -> str:
     if rssi is None or rssi < -90:
@@ -134,7 +138,7 @@ class _SurveyNode(Node if _ROS else object):
         label.pose.position.z = 0.5
         label.pose.orientation.w = 1.0
         label.scale.z = 0.2
-        label.color.r = label.color.g = label.color.b = 1.0
+        label.color.r = label.color.g = label.color.b = 0.0
         label.color.a = 1.0
         label.text = f'{rssi} dBm' if rssi is not None else 'n/a'
 
