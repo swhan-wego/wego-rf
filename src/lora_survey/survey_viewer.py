@@ -192,6 +192,39 @@ class MapCanvas(tk.Canvas):
         cy = (self._img_h - (y - self._origin[1]) / self._res) * s
         return cx, cy
 
+    def _world_to_image(self, x: float, y: float) -> tuple[float, float]:
+        ix = (x - self._origin[0]) / self._res
+        iy = self._img_h - (y - self._origin[1]) / self._res
+        return ix, iy
+
+    def export_image(self, path: str) -> None:
+        """Save the original-resolution map with current markers burned in."""
+        if self._orig_img is None:
+            raise RuntimeError('No map loaded.')
+        from PIL import ImageDraw, ImageFont
+        img  = self._orig_img.copy()
+        draw = ImageDraw.Draw(img)
+        try:
+            font = ImageFont.truetype('arial.ttf', 11)
+        except Exception:
+            font = ImageFont.load_default()
+        r = max(6, min(14, self._img_w // 150))
+        for x, y, rssi, _tag in self._points:
+            ix, iy = self._world_to_image(x, y)
+            color = _rssi_color(rssi)
+            draw.ellipse([ix - r, iy - r, ix + r, iy + r],
+                         fill=color, outline='white', width=1)
+            if rssi is not None:
+                text = str(rssi)
+                try:
+                    bbox = draw.textbbox((0, 0), text, font=font)
+                    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+                except AttributeError:
+                    tw, th = draw.textsize(text, font=font)
+                draw.text((ix - tw / 2, iy - th / 2), text,
+                          fill='black', font=font)
+        img.save(path)
+
     def _zoom_by(self, factor: float, cx: float | None = None,
                  cy: float | None = None) -> None:
         new_zoom = max(self.ZOOM_MIN,
@@ -309,7 +342,10 @@ class ViewerApp(tk.Tk):
         ttk.Button(top, text='Fit', width=4,
                    command=lambda: self._map_canvas.zoom_fit()).pack(side='left', padx=2)
         self._zoom_lbl = ttk.Label(top, text='', foreground=MUT, width=6)
-        self._zoom_lbl.pack(side='left', padx=(2, 12))
+        self._zoom_lbl.pack(side='left', padx=(2, 8))
+
+        ttk.Button(top, text='💾 Save Image',
+                   command=self._save_image).pack(side='left', padx=(0, 12))
 
         ttk.Label(top, text='DevEUI:').pack(side='left', padx=(8, 2))
         self._filter_var = tk.StringVar(value='all')
@@ -459,6 +495,27 @@ class ViewerApp(tk.Tk):
             self._replot()
         except Exception as exc:
             messagebox.showerror('Map error', str(exc))
+
+    def _save_image(self) -> None:
+        if not self._map_canvas.has_map():
+            messagebox.showinfo('No map', 'Load a map first.')
+            return
+        csv_stem = Path(self._csv_lbl.cget('text')).stem
+        default  = f'{csv_stem or "survey"}_markers.png'
+        path = filedialog.asksaveasfilename(
+            title='Save map with markers',
+            defaultextension='.png',
+            filetypes=[('PNG', '*.png'), ('JPEG', '*.jpg *.jpeg'),
+                       ('All', '*.*')],
+            initialfile=default,
+        )
+        if not path:
+            return
+        try:
+            self._map_canvas.export_image(path)
+            self._status.set(f'Saved image → {Path(path).name}')
+        except Exception as exc:
+            messagebox.showerror('Save error', str(exc))
 
     # ── filter / plot ─────────────────────────────────────────────────────────
 

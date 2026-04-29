@@ -58,3 +58,7 @@ echo ""
 # Install Python dependencies
 echo "Installing Python dependencies..."
 pip3 install --user pyserial pillow paho-mqtt PyQt5 2>/dev/null && echo "  [OK] pip packages" || echo "  [WARN] pip install failed - run manually"
+
+# Install system libraries required by PyQt5 xcb platform plugin
+echo "Installing system libraries (sudo required)..."
+sudo apt-get install -y libxcb-xinerama0 2>/dev/null && echo "  [OK] libxcb-xinerama0" || echo "  [WARN] apt install failed - run: sudo apt install libxcb-xinerama0"
